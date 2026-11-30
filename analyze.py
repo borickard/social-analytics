@@ -343,6 +343,7 @@ function groups(posts, keyfn){
 }
 
 const COLS=[{k:'k',t:'Grupp',num:false,fmt:esc},{k:'n',t:'n',num:true,fmt:fmtNum,cls:'n'},
+  {k:'share',t:'Andel',num:true,cls:'n',fmt:v=>v>0&&v<0.01?'<1 %':Math.round((v||0)*100)+' %'},
   {k:'med',t:'Median ER',num:true,fmt:fmtPct},{k:'avg',t:'Medel ER',num:true,fmt:fmtPct,muted:true},
   {k:'views',t:'Visn.',num:true,fmt:fmtNum,muted:true},
   {k:'delningar',t:'Deln.',num:true,fmt:fmtNum,muted:true},
@@ -354,6 +355,8 @@ function renderDim(dim){
   const st = sortState[dim.id] || (sortState[dim.id]={col:'med',dir:-1});
   const open = openState[dim.id] || (openState[dim.id]=new Set());
   let rows = groups(segPosts(), dim.key);
+  const tot = rows.reduce((s,r)=>s+r.n,0)||1;     // andel av totalen (av det som visas)
+  rows.forEach(r=>r.share=r.n/tot);
   rows.sort((a,b)=>{const c=st.col;const va=a[c],vb=b[c];
     return (va<vb?-1:va>vb?1:0)*st.dir;});
   let h = '<table class="bt"><thead><tr>';
