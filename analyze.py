@@ -297,7 +297,12 @@ function inPeriod(p){const d=p.date||'';
   if(periodFrom&&(!d||d<periodFrom))return false;
   if(periodTo&&(!d||d>periodTo))return false;return true;}
 function timePosts(){return POSTS.filter(inPeriod);}                 // bara tidsfilter
-function segPosts(){return timePosts().filter(p=>segment==='alla'?true:segment==='org'?p.organic:!p.organic);}
+// Globala egenskaps-filter (t.ex. strategi='always on'): styr HELA dashboarden
+// (översikt, graf, dimensioner, topplistor) – men inte sök/justering som har egna.
+let gfilter={};
+function gMatch(p){for(const f in gfilter){if((p[f]||'')!==gfilter[f])return false;}return true;}
+function gPosts(){return timePosts().filter(gMatch);}                 // tid + globala filter
+function segPosts(){return gPosts().filter(p=>segment==='alla'?true:segment==='org'?p.organic:!p.organic);}
 function hookKey(p){if(p.har_hook)return p.har_hook==='ja'?'hook':'ingen hook';
   if(!p.hook_typ)return '';return p.hook_typ==='ovrigt'?'ingen/oklar hook':'hook: '+p.hook_typ;}
 
@@ -445,7 +450,7 @@ function renderRank(){
     if(M.minv)c=c.filter(p=>p.views>=MIN_VIEWS);
     c=c.sort((a,b)=>best?M.get(b)-M.get(a):M.get(a)-M.get(b)).slice(0,10);
     return c.length?`<div class="ranklist">${c.map(p=>rankCard(p,M)).join('')}</div>`:'<p class="muted">Inga inlägg.</p>';};
-  const org=timePosts().filter(p=>p.organic), bo=timePosts().filter(p=>!p.organic);
+  const org=gPosts().filter(p=>p.organic), bo=gPosts().filter(p=>!p.organic);
   const cols=[];                              // följer segment-valet
   if(segment!=='boost')cols.push(['organiskt',org]);
   if(segment!=='org')cols.push(['boostat',bo]);
@@ -631,6 +636,23 @@ function buildSearchFilters(){
     h+=`<select class="sfilter" data-f="${esc(f)}">${opts}</select>`;
   }
   host.innerHTML=h;
+}
+// Globala filter-raden (styr hela dashboarden). Ett urval per redigerbart fält.
+function buildGlobalFilters(){
+  const host=document.getElementById('gfilters');if(!host)return;
+  host.innerHTML=Object.keys(window.EDITABLE).map(f=>{
+    const opts=['<option value="__all__">'+esc(f)+': alla</option>'].concat(
+      window.EDITABLE[f].filter(v=>v!=='').map(v=>`<option value="${esc(v)}">${esc(f)}: ${esc(v)}</option>`)).join('');
+    return `<select class="gfilter" data-f="${esc(f)}">${opts}</select>`;
+  }).join('');
+  applyGlobalFilterUI();
+}
+// Spegla gfilter-tillståndet i kontrollerna + visa/dölj "Rensa filter".
+function applyGlobalFilterUI(){
+  document.querySelectorAll('.gfilter').forEach(sel=>{
+    const f=sel.dataset.f;sel.value=(f in gfilter)?gfilter[f]:'__all__';
+    sel.classList.toggle('on',f in gfilter);});
+  const c=document.getElementById('gclear');if(c)c.hidden=Object.keys(gfilter).length===0;
 }
 function renderSearch(){
   const box=document.getElementById('searchbox');if(!box)return;
@@ -1157,6 +1179,7 @@ document.addEventListener('click',e=>{
   if(rd){rankDir=rd.dataset.rankdir;renderRank();return;}
   const cp=e.target.closest('.pill[data-cols]');
   if(cp){setCols(+cp.dataset.cols);return;}
+  if(e.target.id==='gclear'){gfilter={};applyGlobalFilterUI();renderAll();syncURL();return;}
   const tb=e.target.closest('.tab');
   if(tb){showTab(tb.dataset.tab);return;}
   const fst=e.target.closest('.pill[data-fstatus]');
@@ -1201,6 +1224,10 @@ document.addEventListener('change',e=>{
     if(f==='__adj__')searchAdj=v;
     else if(v==='__all__')delete searchFilters[f]; else searchFilters[f]=v;
     renderSearch();syncURL();return;}
+  const gf=e.target.closest('.gfilter');
+  if(gf){const f=gf.dataset.f,v=gf.value;
+    if(v==='__all__')delete gfilter[f]; else gfilter[f]=v;
+    applyGlobalFilterUI();renderAll();syncURL();return;}
   if(e.target.id==='ffield'){flowField=e.target.value;flowVal='';updateFlowValFilter();flowIdx=0;flowFocusId=null;renderFlow();syncURL();return;}
   if(e.target.id==='fval'){flowVal=e.target.value;flowIdx=0;flowFocusId=null;renderFlow();syncURL();return;}
   if(e.target.id==='fhide'){flowHide=e.target.checked;flowIdx=0;flowFocusId=null;renderFlow();syncURL();return;}
@@ -1267,6 +1294,7 @@ function syncURL(){
   if(sv)q.set('q',sv);
   if(searchAdj!=='all')q.set('adj',searchAdj);
   for(const f in searchFilters)q.set('f_'+f,searchFilters[f]);
+  for(const f in gfilter)q.set('g_'+f,gfilter[f]);        // globala filter
   // Justeringsflödets filter + vilka inlägg som granskats (för "fortsätt där jag är").
   if(flowStatus!=='all')q.set('fstatus',flowStatus);
   if(flowField)q.set('ffield',flowField);
@@ -1283,8 +1311,9 @@ function restoreURL(){
   if(seg==='org'||seg==='boost'||seg==='alla'){segment=seg;
     document.querySelectorAll('.pill[data-seg]').forEach(x=>x.classList.toggle('active',x.dataset.seg===seg));}
   searchAdj=q.get('adj')||'all';
-  searchFilters={};
-  for(const [k,v] of q){if(k.indexOf('f_')===0)searchFilters[k.slice(2)]=v;}
+  searchFilters={};gfilter={};
+  for(const [k,v] of q){if(k.indexOf('f_')===0)searchFilters[k.slice(2)]=v;
+    else if(k.indexOf('g_')===0)gfilter[k.slice(2)]=v;}
   const sb=document.getElementById('searchbox'),qq=q.get('q');if(sb&&qq)sb.value=qq;
   document.querySelectorAll('.sfilter').forEach(sel=>{const f=sel.dataset.f;
     sel.value=(f==='__adj__')?searchAdj:((f in searchFilters)?searchFilters[f]:'__all__');});
@@ -1306,10 +1335,12 @@ const host=document.getElementById('dims');
 DIMS.forEach(d=>{host.insertAdjacentHTML('beforeend',
   `<section><h2>${d.label}</h2><div id="dim-${d.id}"></div></section>`);});
 buildSearchFilters();
+buildGlobalFilters();
 updateOvBar();
 _restoring=true;
 const _urlTab=restoreURL();
 _restoring=false;
+applyGlobalFilterUI();        // spegla ev. återställda globala filter i kontrollerna
 renderAll();
 // Flikar + justeringsflöde.
 populateFlowFilters();
@@ -1508,6 +1539,15 @@ def main():
       .pill:hover{border-color:var(--iq-blue)}
       .pill.active{background:var(--iq-navy);color:#fff;border-color:var(--iq-navy)}
       .pill.mini{padding:6px 12px;font-size:13px}
+      .gfilter-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 0 12px}
+      .gfilter-row .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.09em;
+        color:var(--muted);font-weight:700;margin-right:2px}
+      .gfilters{display:flex;flex-wrap:wrap;gap:7px}
+      .gfilters select{padding:7px 10px;border:1px solid var(--line);border-radius:9px;
+        font:inherit;font-size:13px;background:var(--card);color:var(--ink);cursor:pointer}
+      .gfilters select:focus{outline:none;border-color:var(--iq-blue)}
+      .gfilters select.on{border-color:var(--iq-blue);background:#1359c512;
+        color:var(--iq-blue);font-weight:700}
       .metricbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 18px}
       .metricbar .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.09em;
         color:var(--muted);font-weight:700;margin-right:2px}
@@ -1857,7 +1897,10 @@ def main():
            '<button class="pill mini" data-period="90">Senaste 90 dagar</button>'
            '<button class="pill mini" data-period="365">Senaste 12 mån</button>'
            '<span class="dates">Från <input type="date" id="pfrom"> till '
-           '<input type="date" id="pto"></span></div>')
+           '<input type="date" id="pto"></span></div>'
+           '<div class="gfilter-row"><span class="lbl">Filter</span>'
+           '<span class="gfilters" id="gfilters"></span>'
+           '<button class="pill mini" id="gclear" hidden>Rensa filter</button></div>')
 
     tabs = ('<div class="tabs" role="tablist">'
             '<button class="tab active" data-tab="insikter">Insikter</button>'
