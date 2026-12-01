@@ -789,8 +789,20 @@ function saveEditor(){const p=POSTS.find(x=>x.id===editId);if(!p){closeEditor();
   saveLS();applyOv();pushDeltas(changes);updateOvBar();closeEditor();renderAll();}
 
 /* ---- Justeringsflöde: gå igenom inläggen ett i taget och rätta taggar ---- */
-const REV_KEY='iq_reviewed_'+POSTS.length;
-function loadRev(){try{return new Set(JSON.parse(localStorage.getItem(REV_KEY)||'[]'));}catch(e){return new Set();}}
+// Stabil nyckel (oberoende av antal inlägg) så granskad-läget ÖVERLEVER att nya
+// inlägg scrapeas in – då förblir de gamla granskade och bara de nya blir kvar.
+const REV_KEY='iq_reviewed';
+function loadRev(){try{
+  let raw=localStorage.getItem(REV_KEY);
+  if(raw===null){                                   // engångsmigrering från äldre antals-beroende nycklar
+    let best=null,bestn=-1;
+    for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+      if(k&&k.indexOf('iq_reviewed_')===0){try{const a=JSON.parse(localStorage.getItem(k)||'[]');
+        if(a.length>bestn){bestn=a.length;best=localStorage.getItem(k);}}catch(e){}}}
+    if(best!==null){localStorage.setItem(REV_KEY,best);raw=best;}
+  }
+  return new Set(JSON.parse(raw||'[]'));
+}catch(e){return new Set();}}
 let reviewed=loadRev();
 function saveRev(){try{localStorage.setItem(REV_KEY,JSON.stringify([...reviewed]));}catch(e){}}
 // Packa granskade-setet som en bitmask (1 bit per inlägg i POSTS-ordning) och
