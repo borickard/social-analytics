@@ -429,6 +429,9 @@ function mixBar(p){
     return `<span class="mxseg" style="flex:${Math.max(x.v,1e-4)} 1 0;background:${x.c}" title="${x.l}: ${fmtNum(x.raw)} · ${sh}% av engagemanget"></span>`;}).join('');
   return `<span class="mxbar" aria-hidden="true">${segs||'<span class="mxseg" style="flex:1;background:var(--line)"></span>'}</span>`;}
 const MCOL={like:'var(--c-likes-bar)',comment:'var(--c-comments)',share:'var(--c-shares)',save:'var(--c-saves)'};
+function mixLegend(){return '<div class="mxlegend">'+
+  MIX.map(m=>`<span class="mxlg"><span class="mxlg-dot" style="background:${m[2]}"></span>${m[3]}</span>`).join('')+
+  '<span class="mxlg-note">= viktad engagemangsfördelning (stapeln under varje inlägg)</span></div>';}
 function benchText(p){const r=p.bench;
   if(r==null)return null;
   if(r>=1.05){let m=(Math.round(r*10)/10).toFixed(1).replace('.',',').replace(/,0$/,'');return {t:m+'× median',c:'pos'};}
@@ -499,6 +502,7 @@ function renderRank(){
     `<button class="pill mini${rankDir==='top'?' active':''}" data-rankdir="top">Högst engagemang</button>`+
     `<button class="pill mini${rankDir==='bottom'?' active':''}" data-rankdir="bottom">Lägst engagemang</button>`):'';
   const h=`<div class="metricbar"><span class="lbl">Sortera efter</span>${pills}${dirToggle}</div>`+
+    mixLegend()+
     cols.map(c=>`<div class="ranksec"><div class="rankhead">${dirLbl} – ${c[0]}</div>${mk(c[1])}</div>`).join('');
   document.getElementById('rank').innerHTML=h;
 }
@@ -761,7 +765,7 @@ function renderSearch(){
   const ids=hits.map(p=>p.id),allsel=ids.every(id=>SEL.has(id));
   const sall=`<div class="selall"><label><input type="checkbox" class="selallbox" `+
     `data-ids="${esc(ids.join(','))}"${allsel?' checked':''}> Markera alla ${hits.length} träffarna</label></div>`;
-  res.innerHTML=sall+`<div class="cards">${hits.map(p=>card(p)).join('')}</div>`;
+  res.innerHTML=sall+mixLegend()+`<div class="cards">${hits.map(p=>card(p)).join('')}</div>`;
   requestAnimationFrame(refreshMore);
 }
 // Visa "läs mer" bara på kort vars beskrivning faktiskt är klippt (>3 rader).
@@ -1856,6 +1860,10 @@ def main():
       /* MixBar: viktad engagemangsfördelning */
       .mxbar{display:flex;height:7px;width:100%;gap:2px;margin-top:9px;border-radius:4px;overflow:hidden}
       .mxseg{min-width:5px;border-radius:3px;transition:flex .3s}
+      .mxlegend{display:flex;flex-wrap:wrap;gap:7px 15px;align-items:center;margin:2px 0 16px}
+      .mxlg{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:var(--ink)}
+      .mxlg-dot{width:10px;height:10px;border-radius:3px;flex:none}
+      .mxlg-note{font-size:11.5px;color:var(--muted);font-style:italic}
       .bench{position:absolute;font-size:11px;font-weight:750;padding:5px 11px;border-radius:999px;
         line-height:1.5;white-space:nowrap;font-variant-numeric:tabular-nums}
       .bench.pos{background:var(--iq-pink);color:var(--iq-navy)}
