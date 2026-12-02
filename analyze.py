@@ -388,8 +388,8 @@ function renderDim(dim){
     let cells='';
     COLS.forEach((c,i)=>{
       if(i===0){cells+=`<td>${isopen?'▾ ':'▸ '}${esc(r.k)}</td>`;return;}
-      let gb='';   // bra/dålig-färg på median-ER mot segmentets median
-      if(c.k==='med'&&segMed&&r.n>=3)gb=r.med>segMed*1.05?' good':r.med<segMed*0.95?' bad':'';
+      let gb='';   // bra/dålig-färg på median-ER: bara TYDLIGT över/under segmentets median (±15 %)
+      if(c.k==='med'&&segMed&&r.n>=3)gb=r.med>segMed*1.15?' good':r.med<segMed*0.85?' bad':'';
       cells+=`<td class="v${c.cls?' '+c.cls:''}${c.muted?' muted':''}${gb}">${c.fmt(r[c.k])}</td>`;});
     h+=`<tr class="grow" data-dim="${dim.id}" data-k="${esc(r.k)}">${cells}</tr>`;
     if(isopen){
