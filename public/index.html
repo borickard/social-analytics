@@ -306,9 +306,13 @@
       .lb-open:hover{opacity:1;background:rgba(255,255,255,.12)}
       @media(max-width:560px){.lb-x{top:-42px}}
       /* ER-badge (bara siffran; "viktad ER" vid hover) + median-chip */
-      .er{position:absolute;background:var(--iq-blue);color:#fff;border-radius:12px;
-        padding:7px 11px;box-shadow:0 6px 16px rgba(19,89,197,.42);line-height:1}
-      .er b{font-family:var(--disp);font-weight:800;font-size:21px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+      .er{position:absolute;background:#ffffffee;color:var(--iq-navy);border-radius:11px;
+        padding:6px 10px;box-shadow:0 5px 16px rgba(7,37,58,.24);line-height:1;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+      .er b{font-family:var(--disp);font-weight:800;font-size:21px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+      .er .erd{font-size:.66em;font-weight:800}.er .erp{color:var(--c-shares)}
+      /* MixBar: viktad engagemangsfördelning */
+      .mxbar{display:flex;height:7px;width:100%;gap:2px;margin-top:9px;border-radius:4px;overflow:hidden}
+      .mxseg{min-width:5px;border-radius:3px;transition:flex .3s}
       .bench{position:absolute;font-size:11px;font-weight:750;padding:5px 11px;border-radius:999px;
         line-height:1.5;white-space:nowrap;font-variant-numeric:tabular-nums}
       .bench.pos{background:var(--iq-pink);color:var(--iq-navy)}
@@ -616,7 +620,20 @@ const ICON={
  eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 const ER_FORMULA='(likes + kommentarer×5 + delningar×10 + favoriter×5) / visningar';
-function erInner(p){return `<b>${fmtPct(p.er)}</b><span class="tip tip-l">Viktad ER<i>${ER_FORMULA}</i></span>`;}
+// ER som 0,24% – heltalet fullstort, decimalerna mindre, coral %-tecken (ErValue-stil).
+function erSplit(v){const s=(Math.max(0,v)*100).toFixed(2),i=s.split('.')[0],d=s.split('.')[1];
+  return `<b>${i}<span class="erd">,${d}<span class="erp">%</span></span></b>`;}
+function erInner(p){return `${erSplit(p.er)}<span class="tip tip-l">Viktad ER<i>${ER_FORMULA}</i></span>`;}
+// Viktad engagemangsfördelning som stapel (delningar först, samma färger överallt).
+const MIX=[['delningar',10,'var(--c-shares)','Delningar'],['sparade',5,'var(--c-saves)','Sparade'],
+  ['kommentarer',5,'var(--c-comments)','Kommentarer'],['likes',1,'var(--c-likes-bar)','Likes']];
+function mixBar(p){
+  const parts=MIX.map(([f,w,c,l])=>({c,l,v:(p[f]||0)*w,raw:p[f]||0}));
+  const tot=parts.reduce((a,x)=>a+x.v,0)||1;
+  const segs=parts.filter(x=>x.raw>0).map(x=>{const sh=Math.round(x.v/tot*100);
+    return `<span class="mxseg" style="flex:${Math.max(x.v,1e-4)} 1 0;background:${x.c}" title="${x.l}: ${fmtNum(x.raw)} · ${sh}% av engagemanget"></span>`;}).join('');
+  return `<span class="mxbar" aria-hidden="true">${segs||'<span class="mxseg" style="flex:1;background:var(--line)"></span>'}</span>`;}
+const MCOL={like:'var(--c-likes-bar)',comment:'var(--c-comments)',share:'var(--c-shares)',save:'var(--c-saves)'};
 function benchText(p){const r=p.bench;
   if(r==null)return null;
   if(r>=1.05){let m=(Math.round(r*10)/10).toFixed(1).replace('.',',').replace(/,0$/,'');return {t:m+'× median',c:'pos'};}
@@ -627,7 +644,7 @@ function benchHTML(p){const b=benchText(p);if(!b)return '';
   const tip=`<span class="tip tip-r">Mot medianen för ${seg}<i>${esc(p.bench_lo)} – ${esc(p.bench_hi)} (±1,5 mån)</i></span>`;
   return `<span class="bench ${b.c}">${b.t}${tip}</span>`;}
 function metricsHTML(p){return [['like',p.likes],['comment',p.kommentarer],['share',p.delningar],['save',p.sparade]]
-  .map(([k,v])=>`<span class="m"><span class="mi">${ICON[k]}</span>${fmtNum(v)}</span>`).join('');}
+  .map(([k,v])=>`<span class="m"><span class="mi" style="color:${MCOL[k]}">${ICON[k]}</span>${fmtNum(v)}</span>`).join('');}
 function card(p,compact){
   const sel=SEL.has(p.id),exp=EXP.has(p.id),ovd=OV[p.id];
   const seg=p.organic?'organiskt':'boostat';
@@ -647,13 +664,13 @@ function card(p,compact){
       `<a class="pcimg${p.gone?' gone':''}" href="${esc(p.url)}" data-play="${esc(p.id)}" target="_blank" rel="noopener">${img}${play}${flag}</a>`+
       `<div class="pcm"><div class="erline"><span class="er sm">${erInner(p)}</span>${benchHTML(p)}`+
       `${ovd?'<span class="ovmark">ändrad</span>':''}</div>`+
-      `<div class="metrics">${metricsHTML(p)}</div>${cap}${foot}</div></div>`;
+      `<div class="metrics">${metricsHTML(p)}</div>${mixBar(p)}${cap}${foot}</div></div>`;
   }
   return `<div class="pc${sel?' sel':''}${exp?' expanded':''}">${check}`+
     `<a class="pcimg${p.gone?' gone':''}" href="${esc(p.url)}" data-play="${esc(p.id)}" target="_blank" rel="noopener">${img}${play}${flag}`+
       `<div class="pcoverlay"><span class="er">${erInner(p)}</span>${benchHTML(p)}</div>`+
       `${ovd?'<span class="ovchip">ändrad</span>':''}</a>`+
-    `<div class="pcm"><div class="metrics">${metricsHTML(p)}</div>${cap}${foot}</div></div>`;
+    `<div class="pcm"><div class="metrics">${metricsHTML(p)}</div>${mixBar(p)}${cap}${foot}</div></div>`;
 }
 
 const METRICS={
