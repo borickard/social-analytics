@@ -481,9 +481,11 @@ const METRICS={
 };
 let rankMetric='er';
 let rankDir='top';    // 'top' = Mest, 'bottom' = Svagast (bara för viktad ER)
-function rankCard(p,M){
-  return `<div class="rankitem"><div class="rankval">${M.fmt(M.get(p))} `+
-    `<span class="muted">${M.label.toLowerCase()}</span></div>${card(p,true)}</div>`;
+function rankCard(p,M,i){
+  return `<div class="rankitem"><div class="rankval">`+
+    `<span class="rnk">#${i+1}</span>`+
+    `<span class="rnkm">${M.fmt(M.get(p))} <span class="muted">${M.label.toLowerCase()}</span></span>`+
+    `</div>${card(p,false)}</div>`;
 }
 function renderRank(){
   const M=METRICS[rankMetric];
@@ -492,7 +494,7 @@ function renderRank(){
   const mk=(posts)=>{let c=posts.slice();
     if(M.minv)c=c.filter(p=>p.views>=MIN_VIEWS);
     c=c.sort((a,b)=>best?M.get(b)-M.get(a):M.get(a)-M.get(b)).slice(0,10);
-    return c.length?`<div class="ranklist">${c.map(p=>rankCard(p,M)).join('')}</div>`:'<p class="muted">Inga inlägg.</p>';};
+    return c.length?`<div class="cards ranklist">${c.map((p,i)=>rankCard(p,M,i)).join('')}</div>`:'<p class="muted">Inga inlägg.</p>';};
   const org=gPosts().filter(p=>p.organic), bo=gPosts().filter(p=>!p.organic);
   const cols=[];                              // följer segment-valet
   if(segment!=='boost')cols.push(['organiskt',org]);
@@ -1710,7 +1712,9 @@ def main():
       .metricbar .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.09em;
         color:var(--muted);font-weight:700;margin-right:2px}
       .rankitem{position:relative}
-      .rankval{font-size:12px;font-weight:700;color:var(--ink);margin:0 0 4px 2px}
+      .rankval{display:flex;align-items:baseline;gap:8px;margin:0 0 7px 2px}
+      .rankval .rnk{font-family:var(--disp);font-size:18px;font-weight:800;color:var(--iq-navy);letter-spacing:-.02em;line-height:1}
+      .rankval .rnkm{font-size:12px;font-weight:700;color:var(--ink)}
       .rankval .muted{color:var(--muted);font-weight:600}
       /* tabeller */
       section{overflow-x:auto}
