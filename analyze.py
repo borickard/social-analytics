@@ -372,8 +372,10 @@ const COLS=[{k:'k',t:'Grupp',num:false,fmt:esc},{k:'n',t:'n',num:true,fmt:fmtNum
 function renderDim(dim){
   const st = sortState[dim.id] || (sortState[dim.id]={col:'med',dir:-1});
   const open = openState[dim.id] || (openState[dim.id]=new Set());
-  let rows = groups(segPosts(), dim.key);
+  const basePs=segPosts();
+  let rows = groups(basePs, dim.key);
   const tot = rows.reduce((s,r)=>s+r.n,0)||1;     // andel av totalen (av det som visas)
+  const segMed = basePs.length?median(basePs.map(p=>p.er)):0;   // för bra/dålig-färg
   rows.forEach(r=>r.share=r.n/tot);
   rows.sort((a,b)=>{const c=st.col;const va=a[c],vb=b[c];
     return (va<vb?-1:va>vb?1:0)*st.dir;});
@@ -384,9 +386,11 @@ function renderDim(dim){
   rows.forEach(r=>{
     const isopen=open.has(r.k);
     let cells='';
-    COLS.forEach((c,i)=>{cells+= i===0
-      ? `<td>${isopen?'▾ ':'▸ '}${esc(r.k)}</td>`
-      : `<td class="v${c.cls?' '+c.cls:''}${c.muted?' muted':''}">${c.fmt(r[c.k])}</td>`;});
+    COLS.forEach((c,i)=>{
+      if(i===0){cells+=`<td>${isopen?'▾ ':'▸ '}${esc(r.k)}</td>`;return;}
+      let gb='';   // bra/dålig-färg på median-ER mot segmentets median
+      if(c.k==='med'&&segMed&&r.n>=3)gb=r.med>segMed*1.05?' good':r.med<segMed*0.95?' bad':'';
+      cells+=`<td class="v${c.cls?' '+c.cls:''}${c.muted?' muted':''}${gb}">${c.fmt(r[c.k])}</td>`;});
     h+=`<tr class="grow" data-dim="${dim.id}" data-k="${esc(r.k)}">${cells}</tr>`;
     if(isopen){
       const ps=[...r.posts].sort((a,b)=>b.er-a.er);
@@ -1687,6 +1691,8 @@ def main():
         border-bottom:1px solid var(--line)}
       /* fasta kolumnbredder – annars hoppar kolumnerna när man sorterar om */
       table.bt th.v,table.bt td.v{width:82px;padding-left:8px;padding-right:12px}
+      table.bt td.good{color:#15713a;font-weight:750;background:#1a7a3e10}
+      table.bt td.bad{color:#a8392f;font-weight:750;background:#b4443a10}
       table.bt th.n,table.bt td.n{width:52px}
       table.bt tr.grow td:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       table.bt tbody tr:last-child td{border-bottom:none}
