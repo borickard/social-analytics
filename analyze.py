@@ -411,6 +411,8 @@ const ICON={
  comment:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-4-.8L3 20l1-3.8A8.4 8.4 0 1 1 21 11.5z"/></svg>',
  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>',
  save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+ flame:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c1 3 3 4.6 4 6.6 1 2 1 4 0 6a5 5 0 0 1-8 0c-1-2-.5-4 1-5.6.2 1.3.8 2.1 2 2.4-.5-3 .3-5.6 1-9.4z"/></svg>',
+ eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 const ER_FORMULA='(likes + kommentarer×5 + delningar×10 + favoriter×5) / visningar';
 function erInner(p){return `<b>${fmtPct(p.er)}</b><span class="tip tip-l">Viktad ER<i>${ER_FORMULA}</i></span>`;}
@@ -541,21 +543,27 @@ function renderOverview(){
   const erSnitt=sumV?wSum/sumV:0;
   const tr=trendOf(quartersAgg(ps));
   // Stora tal i kortform; exakt tal vid hover (title).
-  const bigv=x=>`<span title="${fmtNum(x)} exakt">${compactNum(x)}</span>`;
-  const kpi=(v,l,cls,ic)=>`<div class="kpi${cls?' '+cls:''}">${ic?('<span class="ki">'+ic+'</span>'):''}`+
-    `<div class="kv">${v}</div><div class="kl">${l}</div></div>`;
+  const big=x=>`<span title="${fmtNum(x)} exakt">${compactNum(x)}</span>`;
+  const avg=x=>n?x/n:0;
+  // Färgad tile: ikon+etikett, stor total, liten snitt-rad.
+  const tile=(k,label,ic,total,sub)=>`<div class="kpi kpi--${k}">`+
+    `<span class="kl"><span class="ki">${ic}</span>${label}</span>`+
+    `<span class="kv">${total}</span>`+
+    `<span class="ksub">${sub}</span></div>`;
   const host=document.getElementById('kpis');if(!host)return;
   host.innerHTML=
-    kpi(bigv(n),'inlägg')+
-    kpi(bigv(sumV),'visningar')+
-    kpi(n?fmtPct(erMed):'–','eng.rate median','k-pink')+
-    kpi(n?fmtPct(erSnitt):'–','eng.rate snitt','k-blue')+
-    `<div class="kpi k-trend"><div class="kv trendverdict">${tr.verdict}</div>`+
-      `<div class="kl">eng.rate-trend över tid</div><div class="trendmini" id="trendmini"></div></div>`+
-    kpi(bigv(sumL),'likes','k-int',ICON.like)+
-    kpi(bigv(sumK),'kommentarer','k-int',ICON.comment)+
-    kpi(bigv(sumD),'delningar','k-int',ICON.share)+
-    kpi(bigv(sumS),'sparade','k-int',ICON.save);
+    `<div class="kpi kpi--er">`+
+      `<span class="kl"><span class="ki">${ICON.flame}</span>Eng.rate · viktad</span>`+
+      `<span class="kv">${n?fmtPct(erMed):'–'}</span>`+
+      `<span class="ksub">median · snitt ${n?fmtPct(erSnitt):'–'} · ${big(n)} inlägg</span></div>`+
+    tile('views','Visningar',ICON.eye,big(sumV),big(avg(sumV))+' snitt')+
+    tile('likes','Likes',ICON.like,big(sumL),big(avg(sumL))+' snitt')+
+    tile('comments','Kommentarer',ICON.comment,big(sumK),big(avg(sumK))+' snitt')+
+    tile('shares','Delningar',ICON.share,big(sumD),big(avg(sumD))+' snitt')+
+    tile('saves','Sparade',ICON.save,big(sumS),big(avg(sumS))+' snitt')+
+    `<div class="kpi kpi--trend"><span class="kl">Eng.rate-trend</span>`+
+      `<span class="kv trendverdict">${tr.verdict}</span>`+
+      `<div class="trendmini" id="trendmini"></div></div>`;
   renderMiniChart();
 }
 // Förenklad trendgraf i dashboarden: samma typ av area-/linjegraf som den stora,
@@ -1526,9 +1534,13 @@ def main():
       :root{--bg:#efece6;--panel:#f7f5f1;--card:#fbfaf7;--ink:#18140f;
         --muted:#8b857a;--line:#e2ddd3;--accent:#c0562f;--taupe:#8f8275;--cols:3;
         --iq-blue:#1359c5;--iq-pink:#ffaac7;--iq-navy:#242f55;
-        --disp:"Onest","Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+        /* Fast interaktions-färgkodning (samma överallt: tiles, staplar, kort) */
+        --c-views:#7cc4ff;--c-likes:#d8e3e9;--c-likes-bar:#a9bfca;--c-comments:#5bd16b;
+        --c-shares:#fe2c55;--c-saves:#ffc93c;--c-coral-strong:#e0163f;--pos:#1f9d57;
+        --disp:"Bricolage Grotesque","Onest","Helvetica Neue",Arial,system-ui,sans-serif;
+        --sans:"Instrument Sans","Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
       *{box-sizing:border-box}
-      body{font:15px/1.55 "Helvetica Neue",Helvetica,Arial,-apple-system,system-ui,sans-serif;
+      body{font:15px/1.55 var(--sans);
         margin:0;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
       .wrap{max-width:1520px;margin:0 auto;padding:22px 24px 100px}
       /* === Topbar (ersätter vänsterpanelen) === */
@@ -1537,22 +1549,30 @@ def main():
       .topbar .brand .eyebrow{display:block;margin:0 0 4px}
       .topbar h1{font-size:30px;margin:0}
       .topmeta{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap;padding-bottom:3px}
-      /* === KPI-remsa (full bredd) === */
-      .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px;margin:0 0 22px}
-      .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px 17px;
-        min-width:0;overflow:hidden;position:relative}
-      .kpi .kv{font-family:var(--disp);font-size:25px;font-weight:800;letter-spacing:-.02em;
-        color:var(--iq-navy);line-height:1.05;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-      .kpi .kl{font-size:12px;color:var(--muted);margin-top:4px}
-      .kpi.k-pink{border-top:3px solid var(--iq-pink)}
-      .kpi.k-blue{border-top:3px solid var(--iq-blue)}
-      .kpi.k-int .kv{font-size:21px}
-      .kpi .ki{position:absolute;top:14px;right:14px;width:15px;height:15px;color:var(--taupe);opacity:.55}
-      .kpi .ki svg{width:15px;height:15px}
-      .kpi.k-trend{grid-column:span 2}
-      .kpi.k-trend .kv.trendverdict{font-size:17px;text-transform:capitalize}
-      .kpi .trendmini{height:44px;margin-top:4px}.kpi .trendmini svg{height:44px}
-      @media(max-width:560px){.kpi.k-trend{grid-column:span 1}}
+      /* === KPI-band: färgade tiles (riktning C) === */
+      .kpis{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;grid-auto-rows:1fr;gap:11px;margin:0 0 22px}
+      .kpi{display:flex;flex-direction:column;justify-content:space-between;gap:7px;min-height:88px;
+        min-width:0;overflow:hidden;border-radius:18px;padding:14px 17px;color:var(--iq-navy);
+        background:var(--card);border:1px solid var(--line)}
+      .kpi .kl{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.01em;opacity:.92}
+      .kpi .ki{width:15px;height:15px;display:inline-flex;flex:none}.kpi .ki svg{width:15px;height:15px}
+      .kpi .kv{font-family:var(--disp);font-size:clamp(21px,2.1vw,28px);font-weight:800;letter-spacing:-.03em;
+        line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .kpi .ksub{font-size:11.5px;font-weight:600;opacity:.72;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .kpi--er{grid-row:span 2;background:var(--iq-navy);color:#fff;border:none;border-radius:22px;
+        justify-content:flex-start;gap:11px}
+      .kpi--er .kl{font-size:13px;opacity:1}
+      .kpi--er .kv{font-size:clamp(40px,5vw,62px);margin-top:auto;line-height:.9}
+      .kpi--er .ksub{opacity:.82;white-space:normal}
+      .kpi--views{background:var(--c-views);border:none}
+      .kpi--likes{background:var(--c-likes);border:none}
+      .kpi--comments{background:var(--c-comments);border:none}
+      .kpi--shares{background:var(--c-shares);color:#fff;border:none}
+      .kpi--saves{background:var(--c-saves);border:none}
+      .kpi--trend .kv.trendverdict{font-size:16px;text-transform:capitalize}
+      .kpi--trend .trendmini{height:34px;margin-top:2px}.kpi--trend .trendmini svg{height:34px}
+      @media(max-width:640px){.kpis{grid-template-columns:1fr 1fr}
+        .kpi--er{grid-row:span 1;grid-column:1/-1}}
       /* === Moduler === */
       .module{background:var(--panel);border:1px solid var(--line);border-radius:18px;
         padding:20px 22px;margin:0 0 20px}
@@ -2122,7 +2142,8 @@ def main():
            f'<link rel="preconnect" href="https://fonts.googleapis.com">'
            f'<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
            f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
-           f'family=Onest:wght@400;500;600;700;800&display=swap">'
+           f'family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800'
+           f'&family=Instrument+Sans:wght@400;500;600;700&display=swap">'
            f'<style>{css}</style>'
            f'</head><body><div class="wrap">'
            f'{header}'
