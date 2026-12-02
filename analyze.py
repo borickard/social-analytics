@@ -1869,9 +1869,9 @@ def main():
       .cards:not(.col) .pcm{padding:11px 13px 12px}
       :root[data-cols="1"] .cards:not(.col) .pcimg img{max-height:460px}
       /* kompakta listor (topplistor + manuellt ändrade): bild vänster, ER inline */
-      .pc.compact{flex-direction:row;gap:12px;padding:10px;align-items:stretch}
+      .pc.compact{flex-direction:row;gap:14px;padding:12px;align-items:stretch}
       .pc.compact .pcimg{align-self:stretch}
-      .pc.compact .pcimg img{width:92px;height:100%;min-height:122px;border-radius:10px;object-fit:cover}
+      .pc.compact .pcimg img{width:118px;height:100%;min-height:158px;border-radius:11px;object-fit:cover}
       .pc.compact .pcm{padding:0}
       .erline{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
       .pc.compact .er{position:relative;box-shadow:none;padding:4px 9px;border-radius:9px}
@@ -1880,10 +1880,12 @@ def main():
       .pc.compact .tip{bottom:auto;top:calc(100% + 8px)}
       .pc.compact .pcc{-webkit-line-clamp:3;min-height:calc(1.45em * 3);margin-top:7px}
       .two{display:flex;gap:20px;flex-wrap:wrap} .two>div{flex:1;min-width:300px}
-      /* topplistorna: egen responsiv rutnät som fyller hela bredden oavsett
-         kolumnvalet – kompaktkorten (bild + text) behöver ~270px för att se bra ut */
-      .ranklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));
-        gap:12px;margin:10px 0 22px}
+      /* topplistorna: följer KOLUMNER-valet som allt annat, men faller tillbaka
+         till färre kolumner på smala skärmar (kompaktkorten behöver bredd) */
+      .ranklist{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));
+        gap:14px;margin:10px 0 22px}
+      @media(max-width:1040px){.ranklist{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media(max-width:620px){.ranklist{grid-template-columns:1fr}}
       .rankitem{display:flex;flex-direction:column;height:100%}
       .rankitem>.pc{flex:1}
       .ranksec{margin-bottom:10px}
