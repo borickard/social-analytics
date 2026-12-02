@@ -538,17 +538,20 @@ function renderOverview(){
   const tr=trendOf(quartersAgg(ps));
   // Stora tal i kortform; exakt tal vid hover (title).
   const bigv=x=>`<span title="${fmtNum(x)} exakt">${compactNum(x)}</span>`;
-  const tile=(v,l,ac)=>`<div class="c${ac?' '+ac:''}"><div class="big">${v}</div><div class="muted">${l}</div></div>`;
-  const sr=document.getElementById('statrow');
-  if(sr)sr.innerHTML=tile(bigv(n),'inlägg')+tile(bigv(sumV),'visningar')+
-    tile(n?fmtPct(erMed):'–','eng.rate median','ac-pink')+
-    tile(n?fmtPct(erSnitt):'–','eng.rate snitt','ac-blue')+
-    `<div class="c wide trendcard"><div class="trendhead"><span class="big">${tr.verdict}</span>`+
-      `<span class="muted">eng.rate-trend över tid</span></div><div class="trendmini" id="trendmini"></div></div>`;
-  const ir=document.getElementById('introw');
-  if(ir)ir.innerHTML=
-    [['like',sumL,'likes'],['comment',sumK,'kommentarer'],['share',sumD,'delningar'],['save',sumS,'sparade']]
-     .map(([k,v,t])=>`<div class="imc"><span class="imi">${ICON[k]}</span><div class="imv" title="${fmtNum(v)} exakt">${compactNum(v)}</div><div class="imt">${t}</div></div>`).join('');
+  const kpi=(v,l,cls,ic)=>`<div class="kpi${cls?' '+cls:''}">${ic?('<span class="ki">'+ic+'</span>'):''}`+
+    `<div class="kv">${v}</div><div class="kl">${l}</div></div>`;
+  const host=document.getElementById('kpis');if(!host)return;
+  host.innerHTML=
+    kpi(bigv(n),'inlägg')+
+    kpi(bigv(sumV),'visningar')+
+    kpi(n?fmtPct(erMed):'–','eng.rate median','k-pink')+
+    kpi(n?fmtPct(erSnitt):'–','eng.rate snitt','k-blue')+
+    `<div class="kpi k-trend"><div class="kv trendverdict">${tr.verdict}</div>`+
+      `<div class="kl">eng.rate-trend över tid</div><div class="trendmini" id="trendmini"></div></div>`+
+    kpi(bigv(sumL),'likes','k-int',ICON.like)+
+    kpi(bigv(sumK),'kommentarer','k-int',ICON.comment)+
+    kpi(bigv(sumD),'delningar','k-int',ICON.share)+
+    kpi(bigv(sumS),'sparade','k-int',ICON.save);
   renderMiniChart();
 }
 // Förenklad trendgraf i dashboarden: samma typ av area-/linjegraf som den stora,
@@ -575,11 +578,50 @@ function renderMiniChart(){
   const trend=X(0).toFixed(1)+','+Y(a0).toFixed(1)+' '+X(n-1).toFixed(1)+','+Y(a0+sl*(n-1)).toFixed(1);
   host.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="100%" height="100%" preserveAspectRatio="none" style="display:block">'
     +'<defs><linearGradient id="miniarea" x1="0" y1="0" x2="0" y2="1">'
-    +'<stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>'
+    +'<stop offset="0" stop-color="#1359c5" stop-opacity=".16"/><stop offset="1" stop-color="#1359c5" stop-opacity="0"/></linearGradient></defs>'
     +'<path d="'+area+'" fill="url(#miniarea)"/>'
-    +'<polyline points="'+line+'" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>'
-    +'<polyline points="'+trend+'" fill="none" stroke="#ffaac7" stroke-width="2.4" stroke-linecap="round"/>'
+    +'<polyline points="'+line+'" fill="none" stroke="rgba(36,47,85,.30)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>'
+    +'<polyline points="'+trend+'" fill="none" stroke="#1359c5" stroke-width="2.4" stroke-linecap="round"/>'
     +'</svg>';
+}
+// Totalt avtryck per kategori: för en vald dimension (budskapston/format/kategori)
+// och ett mått (delningar/sparade/…) visas varje grupps TOTALA avtryck (stapel)
+// + per inlägg + andel, plus en slutsats-rad. Svarar på "budskapstunga sprider
+// så här mycket totalt, lättsamma så här" – följer segment/period/filter.
+let fpDim='budskapston', fpMetric='delningar';
+const FP_DIMS=[['budskapston','Budskapston'],['format','Format'],['kategori','Kategori'],['typ','Typ']];
+const FP_METRICS=[['delningar','Delningar'],['sparade','Sparade'],['kommentarer','Kommentarer'],['likes','Likes'],['views','Visningar']];
+function renderFootprint(){
+  const host=document.getElementById('footprint');if(!host)return;
+  const ps=segPosts();
+  const mlabel=(FP_METRICS.find(m=>m[0]===fpMetric)||[])[1]||fpMetric;
+  const g={};
+  ps.forEach(p=>{const k=(p[fpDim]||'(tom)');(g[k]=g[k]||{n:0,tot:0});g[k].n++;g[k].tot+=(p[fpMetric]||0);});
+  const rows=Object.entries(g).sort((a,b)=>b[1].tot-a[1].tot);
+  const grand=rows.reduce((a,[,d])=>a+d.tot,0)||1;
+  const max=rows.length?rows[0][1].tot:1;
+  const dimPills=FP_DIMS.map(([k,l])=>`<button class="pill mini${k===fpDim?' active':''}" data-fpdim="${k}">${l}</button>`).join('');
+  const mPills=FP_METRICS.map(([k,l])=>`<button class="pill mini${k===fpMetric?' active':''}" data-fpmetric="${k}">${l}</button>`).join('');
+  let h=`<div class="mod-head"><h2>Totalt avtryck per kategori</h2></div>`+
+    `<div class="fp-ctrls"><span class="lbl">Dimension</span>${dimPills}`+
+    `<span class="lbl" style="margin-left:14px">Mått</span>${mPills}</div><div class="fp-rows">`;
+  rows.forEach(([k,d])=>{
+    const share=Math.round(d.tot/grand*100), per=Math.round(d.tot/d.n), w=Math.max(2,d.tot/max*100);
+    h+=`<div class="fp-row"><div class="fp-name">${esc(k)}</div>`+
+       `<div class="fp-barwrap"><div class="fp-bar" style="width:${w.toFixed(1)}%"></div></div>`+
+       `<div class="fp-tot"><b title="${fmtNum(d.tot)} exakt">${compactNum(d.tot)}</b> <span class="muted">${share}%</span></div>`+
+       `<div class="fp-per muted">${compactNum(per)} / inlägg · ${d.n} st</div></div>`;
+  });
+  h+='</div>';
+  if(rows.length>1){
+    const byPer=[...rows].sort((a,b)=>b[1].tot/b[1].n-a[1].tot/a[1].n);
+    const tt=rows[0], tp=byPer[0];
+    h+=`<p class="fp-take">💡 <b>${esc(tt[0])}</b> står för störst totalt avtryck `+
+       `(${Math.round(tt[1].tot/grand*100)} % av ${mlabel.toLowerCase()}), medan <b>${esc(tp[0])}</b> `+
+       `presterar bäst <b>per inlägg</b> (${compactNum(Math.round(tp[1].tot/tp[1].n))} / inlägg). `+
+       `Båda bidrar – mixen avgör totalen.</p>`;
+  }
+  host.innerHTML=h;
 }
 function renderChart(){
   const gran=chartGran(),series=timeAgg(segPosts(),gran);
@@ -709,7 +751,7 @@ function refreshMore(){
     btn.hidden=!clipped;if(clipped)btn.textContent='läs mer';
   });
 }
-function renderAll(){renderOverview();renderChart();DIMS.forEach(renderDim);renderRank();renderSearch();
+function renderAll(){renderOverview();renderChart();renderFootprint();DIMS.forEach(renderDim);renderRank();renderSearch();
   requestAnimationFrame(refreshMore);}
 
 /* ---- Manuella rättelser (overrides) -------------------------------------
@@ -1212,6 +1254,10 @@ document.addEventListener('click',e=>{
   if(rd){rankDir=rd.dataset.rankdir;renderRank();return;}
   const cp=e.target.closest('.pill[data-cols]');
   if(cp){setCols(+cp.dataset.cols);return;}
+  const fpd=e.target.closest('[data-fpdim]');
+  if(fpd){fpDim=fpd.dataset.fpdim;renderFootprint();return;}
+  const fpm=e.target.closest('[data-fpmetric]');
+  if(fpm){fpMetric=fpm.dataset.fpmetric;renderFootprint();return;}
   if(e.target.id==='gclear'){gfilter={};applyGlobalFilterUI();renderAll();syncURL();return;}
   const tb=e.target.closest('.tab');
   if(tb){showTab(tb.dataset.tab);return;}
@@ -1480,17 +1526,52 @@ def main():
       *{box-sizing:border-box}
       body{font:15px/1.55 "Helvetica Neue",Helvetica,Arial,-apple-system,system-ui,sans-serif;
         margin:0;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
-      .wrap{max-width:1340px;margin:0 auto;padding:28px 20px 100px}
-      .layout{display:grid;grid-template-columns:1fr;gap:0}
-      @media(min-width:1080px){
-        .layout{grid-template-columns:420px minmax(0,1fr);gap:26px;align-items:start}
-        .sidebar{position:sticky;top:20px}
-        .sidebar .hero{margin-bottom:0}
-        .sidebar .hero h1{font-size:26px;margin-bottom:14px}
-        .sidebar .stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-        .sidebar .stat .c.wide{grid-column:1/-1}
-        .sidebar .introw{grid-template-columns:1fr 1fr}
-      }
+      .wrap{max-width:1520px;margin:0 auto;padding:22px 24px 100px}
+      /* === Topbar (ersätter vänsterpanelen) === */
+      .topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+        flex-wrap:wrap;padding:2px 2px 16px;border-bottom:1px solid var(--line);margin-bottom:20px}
+      .topbar .brand .eyebrow{display:block;margin:0 0 4px}
+      .topbar h1{font-size:30px;margin:0}
+      .topmeta{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap;padding-bottom:3px}
+      /* === KPI-remsa (full bredd) === */
+      .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px;margin:0 0 22px}
+      .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px 17px;
+        min-width:0;overflow:hidden;position:relative}
+      .kpi .kv{font-family:var(--disp);font-size:25px;font-weight:800;letter-spacing:-.02em;
+        color:var(--iq-navy);line-height:1.05;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .kpi .kl{font-size:12px;color:var(--muted);margin-top:4px}
+      .kpi.k-pink{border-top:3px solid var(--iq-pink)}
+      .kpi.k-blue{border-top:3px solid var(--iq-blue)}
+      .kpi.k-int .kv{font-size:21px}
+      .kpi .ki{position:absolute;top:14px;right:14px;width:15px;height:15px;color:var(--taupe);opacity:.55}
+      .kpi .ki svg{width:15px;height:15px}
+      .kpi.k-trend{grid-column:span 2}
+      .kpi.k-trend .kv.trendverdict{font-size:17px;text-transform:capitalize}
+      .kpi .trendmini{height:44px;margin-top:4px}.kpi .trendmini svg{height:44px}
+      @media(max-width:560px){.kpi.k-trend{grid-column:span 1}}
+      /* === Moduler === */
+      .module{background:var(--panel);border:1px solid var(--line);border-radius:18px;
+        padding:20px 22px;margin:0 0 20px}
+      .mod-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+        flex-wrap:wrap;margin-bottom:12px}
+      .mod-head h2{margin:0}
+      .dims-wrap>h2{margin:30px 0 2px}
+      .modsub{font-size:12.5px;margin:0 0 14px}
+      /* === Avtryck per kategori === */
+      .fp-ctrls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 16px}
+      .fp-ctrls .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+      .fp-rows{display:flex;flex-direction:column;gap:9px}
+      .fp-row{display:grid;grid-template-columns:150px 1fr 130px 170px;align-items:center;gap:14px}
+      .fp-name{font-weight:700;color:var(--ink);font-size:14px;text-transform:capitalize;overflow-wrap:anywhere}
+      .fp-barwrap{background:#ece9e2;border-radius:8px;height:26px;overflow:hidden}
+      .fp-bar{height:100%;background:linear-gradient(90deg,var(--iq-blue),#5b93ec);border-radius:8px;min-width:3px;transition:width .3s}
+      .fp-tot{font-size:15px;color:var(--iq-navy);white-space:nowrap;font-variant-numeric:tabular-nums}
+      .fp-tot b{font-family:var(--disp)} .fp-tot .muted{font-size:12px}
+      .fp-per{font-size:12.5px;white-space:nowrap}
+      .fp-take{background:#1359c50f;border:1px solid #1359c522;border-radius:12px;padding:12px 15px;
+        margin:16px 0 0;font-size:13.5px;color:var(--ink);line-height:1.55}
+      @media(max-width:760px){.fp-row{grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+        .fp-name{grid-column:1/-1}.fp-barwrap{height:14px}.fp-per{text-align:right}}
       /* hero / header-band i IQ-marinblått */
       .hero{position:relative;overflow:hidden;background:var(--iq-navy);color:#fff;
         border-radius:24px;padding:26px 30px 22px;margin-bottom:26px}
@@ -1560,6 +1641,7 @@ def main():
         background:var(--iq-navy);color:#fff;padding:7px 10px;border-radius:9px;font-size:11.5px;
         line-height:1.35;box-shadow:0 8px 20px rgba(0,0,0,.3);white-space:nowrap;
         display:flex;flex-direction:column;gap:1px}
+      .charttip[hidden]{display:none}
       .charttip b{font-size:12.5px}
       .charttip span{opacity:.82;font-weight:500}
       /* segment-piller */
@@ -1907,15 +1989,11 @@ def main():
         cls = "c" + (" " + ac if ac else "")
         return f'<div class="{cls}"><div class="big">{v}</div><div class="muted">{l}</div></div>'
 
-    header = (f'<header class="hero">'
-              f'<p class="eyebrow">Innehåll × engagemang</p>'
-              f'<h1>IQ × TikTok Dashboard</h1>'
-              f'<div class="stat" id="statrow"></div>'
-              f'<p class="introw-lbl">Interaktioner</p>'
-              f'<div class="introw" id="introw"></div>'
-              f'<p class="hero-foot">{len(ana)} analyserade inlägg · '
-              f'översikten och allt nedanför följer segment- och periodvalet'
-              f'<a href="/logout" id="logoutlink" class="logout" hidden> · logga ut</a></p>'
+    header = (f'<header class="topbar">'
+              f'<div class="brand"><span class="eyebrow">Innehåll × engagemang</span>'
+              f'<h1>IQ × TikTok Dashboard</h1></div>'
+              f'<span class="topmeta">{len(ana)} analyserade inlägg'
+              f'<a href="/logout" id="logoutlink" class="logout" hidden> · logga ut</a></span>'
               f'</header>')
 
     seg = ('<div class="seg"><span class="lbl">Segment</span>'
@@ -1944,8 +2022,9 @@ def main():
             '<button class="tab" data-tab="justering">Justering</button></div>')
 
     # Tidsgrafen ritas av JS-appen (uppdateras med segment-/periodvalet).
-    charts = ('<p id="levels" class="muted"></p>'
-              '<section><h2 id="chart-title">Engagemang över tid</h2>'
+    charts = ('<section class="module chartmod">'
+              '<div class="mod-head"><h2 id="chart-title">Engagemang över tid</h2>'
+              '<span id="levels" class="muted"></span></div>'
               '<div id="chart"></div><p id="chart-note" class="muted"></p></section>')
 
     explain = ('<details class="explain"><summary>Vad är viktad engagement rate?</summary>'
@@ -1954,7 +2033,14 @@ def main():
                'eftersom de kräver mer av tittaren. Siffran visas som <b>median per grupp</b> '
                '(mindre känslig för enstaka virala toppar än ett snitt).</p></details>')
 
-    insikter_panel = f'<div class="tabpanel" data-tab="insikter">{explain}{charts}<div id="dims"></div></div>'
+    insikter_panel = ('<div class="tabpanel" data-tab="insikter">'
+                      '<div class="kpis" id="kpis"></div>'
+                      f'{charts}'
+                      '<section class="module" id="footprint"></section>'
+                      '<div class="dims-wrap"><h2>Fördjupning per dimension</h2>'
+                      '<p class="muted modsub">Klicka på en rad för att se inläggen. Sortera med kolumnrubrikerna.</p>'
+                      '<div id="dims"></div></div>'
+                      f'{explain}</div>')
 
     topp_panel = (f'<div class="tabpanel" data-tab="topp" hidden>'
                   f'<section><h2>Topplistor</h2>'
@@ -2030,10 +2116,10 @@ def main():
            f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
            f'family=Onest:wght@400;500;600;700;800&display=swap">'
            f'<style>{css}</style>'
-           f'</head><body><div class="wrap"><div class="layout">'
-           f'<aside class="sidebar">{header}</aside>'
+           f'</head><body><div class="wrap">'
+           f'{header}'
            f'<main class="main">{seg}{tabs}{insikter_panel}{topp_panel}{sok_panel}{justering_panel}</main>'
-           f'</div></div>{editor}{lightbox}{ovbar}'
+           f'</div>{editor}{lightbox}{ovbar}'
            f'<script>window.POSTS={data_js};window.HAS_TONE={str(has_tone).lower()};'
            f'window.HAS_OCCASION={str(has_occasion).lower()};'
            f'window.OVERRIDES={ov_js};window.EDITABLE={edit_js};'
