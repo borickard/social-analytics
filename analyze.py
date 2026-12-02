@@ -654,7 +654,94 @@ function renderFootprint(){
   }
   host.innerHTML=h;
 }
-function renderChart(){
+// === Graf: två lägen – Eng.rate (ER över tid) och Interaktioner (dubbelaxel) ===
+let chartMode='interactions';   // 'er' | 'interactions'
+let chartAgg='totalt';          // 'totalt' | 'snitt' | 'median'
+let chartIndexed=false;         // relativ skala (varje linje mot sitt eget snitt=100)
+let chartSel={shares:true,collects:true,comments:true,likes:true,views:true};
+// Interaktionsserier – samma fasta färger som tiles/MixBar. Views = navy höger axel.
+const ISERIES=[
+  {k:'shares',lbl:'Delningar',col:'#fe2c55',raw:'delningar',mk:'circle'},
+  {k:'collects',lbl:'Sparningar',col:'#ffc93c',raw:'sparade',mk:'square'},
+  {k:'comments',lbl:'Kommentarer',col:'#5bd16b',raw:'kommentarer',mk:'triangle'},
+  {k:'likes',lbl:'Gillanden',col:'#a9bfca',raw:'likes',mk:'diamond'},
+];
+const VSERIES={k:'views',lbl:'Visningar',col:'#242f55',raw:'views'};
+// Aggregera per period: summor + medianer för varje mått (samma bucket-logik som ER).
+function metricAgg(posts,gran){gran=gran||'quarter';const m={};
+  posts.forEach(p=>{const d=(p.date||'').slice(0,10);if(d.length<7)return;
+    const kl=bucketKey(d,gran);(m[kl[0]]=m[kl[0]]||{lbl:kl[1],rows:[]}).rows.push(p);});
+  return Object.keys(m).sort().map(k=>{const rows=m[k].rows,nn=rows.length;
+    const sum=f=>rows.reduce((a,p)=>a+(p[f]||0),0),med=f=>median(rows.map(p=>p[f]||0));
+    return {lbl:m[k].lbl,n:nn,
+      sums:{delningar:sum('delningar'),sparade:sum('sparade'),kommentarer:sum('kommentarer'),likes:sum('likes'),views:sum('views')},
+      medians:{delningar:med('delningar'),sparade:med('sparade'),kommentarer:med('kommentarer'),likes:med('likes'),views:med('views')}};});}
+function markerSVG(mk,x,y,col){x=+x.toFixed(1);y=+y.toFixed(1);const s='stroke="#fff" stroke-width="1.5"';
+  if(mk==='square')return `<rect x="${x-3.3}" y="${y-3.3}" width="6.6" height="6.6" rx="1" fill="${col}" ${s}/>`;
+  if(mk==='triangle')return `<path d="M${x} ${y-4.1} L${x+3.7} ${y+3.1} L${x-3.7} ${y+3.1} Z" fill="${col}" ${s}/>`;
+  if(mk==='diamond')return `<path d="M${x} ${y-4.2} L${x+4.2} ${y} L${x} ${y+4.2} L${x-4.2} ${y} Z" fill="${col}" ${s}/>`;
+  return `<circle cx="${x}" cy="${y}" r="3.5" fill="${col}" ${s}/>`;}
+function renderChartCtrls(){const host=document.getElementById('chart-ctrls');if(!host)return;
+  const seg=(lbl,items,attr,cur,test)=>`<div class="chart-seg"><span class="lbl">${lbl}</span>`+
+    items.map(it=>`<button class="pill mini${test(it[0])?' active':''}" data-${attr}="${it[0]}">${it[1]}</button>`).join('')+'</div>';
+  let h=seg('Visa',[['interactions','Interaktioner'],['er','Eng.rate']],'chartmode',0,v=>chartMode===v);
+  if(chartMode==='interactions'){
+    h+=seg('Mått',[['totalt','Totalt'],['snitt','Snitt/inlägg'],['median','Median/inlägg']],'chartagg',0,v=>chartAgg===v);
+    h+=seg('Skala',[['abs','Absoluta tal'],['idx','Relativ skala']],'chartscale',0,v=>(v==='idx')===chartIndexed);}
+  host.innerHTML=h;}
+function chartLegendHTML(){return [...ISERIES,VSERIES].map(s=>{const on=chartSel[s.k];
+  return `<button class="chart-leg${on?'':' off'}" data-chartseries="${s.k}"><span class="chart-leg-dot" style="background:${on?s.col:'transparent'};border-color:${s.col}"></span>${s.lbl}</button>`;}).join('');}
+function renderChart(){renderChartCtrls();
+  if(chartMode==='er'){document.getElementById('chart-legend').innerHTML='';renderChartER();}
+  else renderChartInteractions();}
+function renderChartInteractions(){
+  const gran=chartGran(),lbl={alla:'alla',org:'organiskt',boost:'boostat'}[segment];
+  const periods=metricAgg(segPosts(),gran);
+  document.getElementById('chart-title').textContent='Interaktioner över tid ('+lbl+', '+GRAN_LBL[gran]+')';
+  const lv=document.getElementById('levels');if(lv)lv.innerHTML='Vänster axel = interaktioner, höger axel = visningar.';
+  document.getElementById('chart-legend').innerHTML=chartLegendHTML();
+  const host=document.getElementById('chart'),note=document.getElementById('chart-note');
+  if(periods.length<2){host.innerHTML='<p class="muted" style="padding:12px">För få datapunkter i perioden/segmentet.</p>';note.textContent='';return;}
+  const val=(p,raw)=>chartAgg==='median'?p.medians[raw]:chartAgg==='snitt'?(p.n?p.sums[raw]/p.n:0):p.sums[raw];
+  const idx=a=>{if(!chartIndexed)return a;const nn=a.filter(v=>v>0),m=nn.length?nn.reduce((s,v)=>s+v,0)/nn.length:0;return a.map(v=>m>0?v/m*100:0);};
+  const active=ISERIES.filter(s=>chartSel[s.k]),showV=chartSel.views;
+  const iArrs=active.map(s=>({s,a:idx(periods.map(p=>val(p,s.raw)))}));
+  const vRaw=periods.map(p=>val(p,'views')),vArr=idx(vRaw);
+  const W=960,H=340,pl=54,pr=(chartIndexed||!showV)?26:62,pt=28,pb=44,n=periods.length;
+  const X=i=>pl+i*(W-pl-pr)/(n-1);
+  let lv2=[];iArrs.forEach(o=>lv2=lv2.concat(o.a));if(chartIndexed&&showV)lv2=lv2.concat(vArr);
+  const leftMax=Math.max(1,...lv2)*1.16, rightMax=Math.max(1,...vRaw)*1.16;
+  const YL=v=>H-pb-(v/leftMax)*(H-pt-pb), YR=v=>H-pb-(v/rightMax)*(H-pt-pb);
+  const S=5;let grid='';
+  for(let i=0;i<=S;i++){const t=leftMax*i/S,y=YL(t);
+    grid+=`<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W-pr}" y2="${y.toFixed(1)}" stroke="#e2ddd3"/>`+
+      `<text x="${pl-9}" y="${(y+3.5).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#8b857a">${chartIndexed?Math.round(t):compactNum(t)}</text>`;
+    if(!chartIndexed&&showV)grid+=`<text x="${W-pr+9}" y="${(y+3.5).toFixed(1)}" text-anchor="start" font-size="10.5" fill="#242f55" opacity=".7">${compactNum(rightMax*i/S)}</text>`;}
+  const poly=(arr,Yf,col,dash)=>{const pts=arr.map((v,i)=>`${X(i).toFixed(1)},${Yf(v).toFixed(1)}`).join(' ');
+    return `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"${dash?' stroke-dasharray="4 4"':''}/>`;};
+  let lines='',marks='';
+  iArrs.forEach(o=>{lines+=poly(o.a,YL,o.s.col);
+    o.a.forEach((v,i)=>marks+=markerSVG(o.s.mk,X(i),YL(v),o.s.col));});
+  if(showV){lines+=poly(vArr,chartIndexed?YL:YR,VSERIES.col);
+    vArr.forEach((v,i)=>marks+=markerSVG('circle',X(i),(chartIndexed?YL:YR)(v),VSERIES.col));}
+  const st=Math.max(1,Math.ceil(n/16));let xl='';
+  for(let i=0;i<n;i+=st)xl+=`<text x="${X(i).toFixed(1)}" y="${H-pb+20}" text-anchor="middle" font-size="10.5" fill="#8b857a">${periods[i].lbl}</text>`;
+  const axT=`<text x="${pl}" y="16" font-size="10.5" font-weight="700" fill="#8b857a">${chartIndexed?'Relativ skala (snitt = 100)':'Interaktioner'}</text>`+
+    (!chartIndexed&&showV?`<text x="${W-pr}" y="16" text-anchor="end" font-size="10.5" font-weight="700" fill="#242f55" opacity=".7">Visningar</text>`:'');
+  const half=(W-pl-pr)/(n-1)/2;
+  const hits=periods.map((p,i)=>`<rect class="chit" x="${(X(i)-half).toFixed(1)}" y="${pt}" width="${(half*2).toFixed(1)}" height="${(H-pt-pb).toFixed(1)}" fill="transparent" data-pi="${i}"/>`).join('');
+  window._chartHover=periods.map(p=>({lbl:p.lbl,n:p.n,rows:
+    active.map(s=>({lbl:s.lbl,col:s.col,v:val(p,s.raw)})).concat(showV?[{lbl:'Visningar',col:VSERIES.col,v:val(p,'views')}]:[])}));
+  host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="width:100%">${grid}${axT}${lines}${marks}${xl}${hits}</svg>`+
+    `<div id="charttip" class="charttip" hidden></div>`;
+  // Trend-not: visningar + totalt engagemang först→sist.
+  const k=Math.min(3,n),f0=periods.slice(0,k),f1=periods.slice(-k);
+  const vm=a=>median(a.map(p=>p.sums.views)),im=a=>median(a.map(p=>p.sums.delningar+p.sums.sparade+p.sums.kommentarer+p.sums.likes));
+  const vc=vm(f0)?Math.round((vm(f1)-vm(f0))/vm(f0)*100):0, ic=im(f0)?Math.round((im(f1)-im(f0))/im(f0)*100):0;
+  const dd=(c)=>c>0?`+${c} %`:`${c} %`;
+  note.innerHTML=`<strong>Över perioden:</strong> visningar ${dd(vc)} och totala interaktioner ${dd(ic)} (median per ${GRAN_LBL[gran]==='per kvartal'?'kvartal':'period'}, början→slut). Peka på en period för alla siffror.`;
+}
+function renderChartER(){
   const gran=chartGran(),series=timeAgg(segPosts(),gran);
   const lbl={alla:'alla',org:'organiskt',boost:'boostat'}[segment];
   document.getElementById('chart-title').textContent='Engagemang över tid ('+lbl+', '+GRAN_LBL[gran]+')';
@@ -1289,6 +1376,14 @@ document.addEventListener('click',e=>{
   if(fpd){fpDim=fpd.dataset.fpdim;renderFootprint();return;}
   const fpm=e.target.closest('[data-fpmetric]');
   if(fpm){fpMetric=fpm.dataset.fpmetric;renderFootprint();return;}
+  const cm=e.target.closest('[data-chartmode]');
+  if(cm){chartMode=cm.dataset.chartmode;renderChart();return;}
+  const ca=e.target.closest('[data-chartagg]');
+  if(ca){chartAgg=ca.dataset.chartagg;renderChart();return;}
+  const cs=e.target.closest('[data-chartscale]');
+  if(cs){chartIndexed=cs.dataset.chartscale==='idx';renderChart();return;}
+  const cser=e.target.closest('[data-chartseries]');
+  if(cser){const k=cser.dataset.chartseries;chartSel[k]=!chartSel[k];renderChart();return;}
   if(e.target.id==='gclear'){gfilter={};applyGlobalFilterUI();renderAll();syncURL();return;}
   const tb=e.target.closest('.tab');
   if(tb){showTab(tb.dataset.tab);return;}
@@ -1350,13 +1445,19 @@ const _sb=document.getElementById('searchbox');
 if(_sb)_sb.addEventListener('input',()=>{renderSearch();syncURL();});
 // Chart-tooltip (snabb, egen – visar ER + antal inlägg för kvartalet).
 (function(){const chart=document.getElementById('chart');if(!chart)return;
-  chart.addEventListener('mouseover',e=>{const c=e.target.closest('.cdot');if(!c)return;
-    const tip=document.getElementById('charttip');if(!tip)return;
-    tip.innerHTML=`<b>${c.dataset.q}</b><span>Antal inlägg: ${c.dataset.n} st</span><span>Eng.rate: ${c.dataset.er}</span>`;
-    const r=c.getBoundingClientRect(),cr=chart.getBoundingClientRect();
-    tip.style.left=(r.left-cr.left+r.width/2)+'px';
-    tip.style.top=(r.top-cr.top-10)+'px';tip.hidden=false;});
-  chart.addEventListener('mouseout',e=>{if(e.target.closest('.cdot')){const t=document.getElementById('charttip');if(t)t.hidden=true;}});
+  const place=(el,tip)=>{const r=el.getBoundingClientRect(),cr=chart.getBoundingClientRect();
+    tip.style.left=(r.left-cr.left+r.width/2)+'px';tip.style.top=(r.top-cr.top-8)+'px';tip.hidden=false;};
+  chart.addEventListener('mouseover',e=>{const tip=document.getElementById('charttip');if(!tip)return;
+    const c=e.target.closest('.cdot');
+    if(c){tip.innerHTML=`<b>${c.dataset.q}</b><span>Antal inlägg: ${c.dataset.n} st</span><span>Eng.rate: ${c.dataset.er}</span>`;place(c,tip);return;}
+    const h=e.target.closest('.chit');
+    if(h&&window._chartHover){const d=window._chartHover[+h.dataset.pi];if(!d)return;
+      tip.innerHTML=`<b>${d.lbl} · ${d.n} inlägg</b>`+d.rows.map(r=>
+        `<span class="ctr"><span class="cdot2" style="background:${r.col}"></span>${r.lbl}<b>${compactNum(r.v)}</b></span>`).join('');
+      place(h,tip);}});
+  chart.addEventListener('mousemove',e=>{const h=e.target.closest('.chit'),tip=document.getElementById('charttip');
+    if(h&&tip&&!tip.hidden){const cr=chart.getBoundingClientRect();tip.style.left=(e.clientX-cr.left)+'px';}});
+  chart.addEventListener('mouseout',e=>{if(e.target.closest('.cdot')||e.target.closest('.chit')){const t=document.getElementById('charttip');if(t)t.hidden=true;}});
 })();
 // Tidsperiod: datumfält + snabbval. Referens = senaste inläggsdatum i datan.
 const _dates=POSTS.map(p=>p.date).filter(Boolean).sort();
@@ -1687,6 +1788,17 @@ def main():
       .charttip[hidden]{display:none}
       .charttip b{font-size:12.5px}
       .charttip span{opacity:.82;font-weight:500}
+      .charttip .ctr{display:flex;align-items:center;gap:6px;opacity:1;font-weight:500;font-variant-numeric:tabular-nums}
+      .charttip .ctr b{font-weight:800;font-size:11.5px;margin-left:auto;padding-left:10px}
+      .charttip .cdot2{width:8px;height:8px;border-radius:2px;flex:none}
+      /* graf-kontroller + legend */
+      .chart-ctrls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:2px 0 14px}
+      .chart-seg{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .chart-legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 2px}
+      .chart-leg{display:inline-flex;align-items:center;gap:7px;font-family:var(--sans);font-size:12.5px;font-weight:700;
+        color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:6px 13px;cursor:pointer}
+      .chart-leg.off{color:var(--muted);opacity:.6}
+      .chart-leg-dot{width:11px;height:11px;border-radius:3px;border:2px solid;flex:none}
       /* segment-piller */
       .seg{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;
         flex-wrap:wrap;padding:12px 0;
@@ -2082,7 +2194,10 @@ def main():
     charts = ('<section class="module chartmod">'
               '<div class="mod-head"><h2 id="chart-title">Engagemang över tid</h2>'
               '<span id="levels" class="muted"></span></div>'
-              '<div id="chart"></div><p id="chart-note" class="muted"></p></section>')
+              '<div id="chart-ctrls" class="chart-ctrls"></div>'
+              '<div id="chart"></div>'
+              '<div id="chart-legend" class="chart-legend"></div>'
+              '<p id="chart-note" class="muted"></p></section>')
 
     explain = ('<details class="explain"><summary>Vad är viktad engagement rate?</summary>'
                '<p><b>Viktad ER</b> = (likes + kommentarer×5 + delningar×10 + favoriter×5) '
