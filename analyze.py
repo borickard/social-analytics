@@ -143,6 +143,24 @@ def load_video_urls():
     return vu
 
 
+# Egna hostade thumbnails (Vercel Blob) – annars pekar thumb på en lokal fil som
+# inte finns på Vercel och 404:ar. Skrivs av upload_videos_blob.mjs (--thumbs).
+_THUMB_URLS = {}
+
+
+def load_thumb_urls():
+    tu = {}
+    path = os.path.join(os.path.dirname(CSV_PATH) or ".", "thumb_urls.csv")
+    if os.path.exists(path):
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            for r in csv.DictReader(f):
+                vid = (r.get("video_id") or "").strip()
+                url = (r.get("url") or "").strip()
+                if vid and url:
+                    tu[vid] = url
+    return tu
+
+
 def load_availability():
     """Läs availability.csv → {video_id: status}. Skrivs av check_availability.py.
     Tom om filen saknas (då markeras inga inlägg som borttagna)."""
@@ -233,7 +251,7 @@ def post_json(r):
         "id": vid,
         "url": r.get("url", ""),
         "gone": bool(r.get("_gone")),          # borttagen/privat på TikTok
-        "thumb": r.get("thumbnail", "") or f"thumbnails/{vid}.jpg",
+        "thumb": _THUMB_URLS.get(vid) or r.get("thumbnail", "") or f"thumbnails/{vid}.jpg",
         "caption": (r.get("caption", "") or "")[:180],
         # hela beskrivningen (gemener) för fritextsök, kapad för att hålla nere storleken
         "sok": (r.get("caption", "") or "").lower()[:1000],
@@ -407,7 +425,7 @@ function card(p,compact){
   const sel=SEL.has(p.id),exp=EXP.has(p.id),ovd=OV[p.id];
   const seg=p.organic?'organiskt':'boostat';
   const check=`<input type="checkbox" class="selbox" data-id="${esc(p.id)}"${sel?' checked':''} title="Markera för bulkändring">`;
-  const img=`<img loading="lazy" src="${esc(p.thumb)}" alt="">`;
+  const img=`<img loading="lazy" src="${esc(p.thumb)}" alt="" onerror="this.style.visibility=&apos;hidden&apos;">`;
   // Borttagna/privata videor: visa märke, dämpa miniatyren, ingen play-knapp.
   const play=p.gone?'':'<span class="playbtn" aria-hidden="true"></span>';
   const flag=p.gone?'<span class="goneflag" title="Finns inte längre på TikTok (borttagen eller privat)">borttagen</span>':'';
@@ -857,7 +875,7 @@ function renderFlow(){
     (adj?'<span class="flowbadge adj">justerad</span>':'')+
     (rev?'<span class="flowbadge rev">granskad ✓</span>':'')+'</div>'+
     `<div class="flowcard">`+
-      `<a class="flowimg${p.gone?' gone':''}" href="${esc(p.url)}" data-play="${esc(p.id)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(p.thumb)}" alt="">`+
+      `<a class="flowimg${p.gone?' gone':''}" href="${esc(p.url)}" data-play="${esc(p.id)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(p.thumb)}" alt="" onerror="this.style.visibility=&apos;hidden&apos;">`+
         (p.gone?'<span class="goneflag" title="Finns inte längre på TikTok">borttagen</span>':'<span class="playbtn" aria-hidden="true"></span>')+
         `<span class="er"><b>${fmtPct(p.er)}</b></span>`+(bench?`<span class="bench ${bench.c}">${bench.t}</span>`:'')+`</a>`+
       `<div class="flowbody">`+
@@ -951,7 +969,7 @@ let _lbId=null;   // vilken video som visas i lightboxen just nu
 let lbNav=[], lbIdx=0, lbPending={};
 function lbHasPending(){return Object.keys(lbPending).length>0;}
 function lbUnavailable(p){
-  const thumb=(p&&p.thumb)?'<img src="'+esc(p.thumb)+'" alt="">':'';
+  const thumb=(p&&p.thumb)?'<img src="'+esc(p.thumb)+'" alt="" onerror="this.style.visibility=&apos;hidden&apos;">':'';
   document.getElementById('lbFrame').innerHTML=
     '<div class="lb-gone">'+thumb+
     '<div class="lb-gone-msg"><strong>Videon är inte tillgänglig</strong>'+
@@ -961,7 +979,7 @@ function lbUnavailable(p){
 // Foto-/karusellinlägg går inte att bädda in i videospelaren (ger "Player
 // authentication failed"). Visa miniatyren + länk till TikTok i stället.
 function lbPhoto(p){
-  const thumb=(p&&p.thumb)?'<img src="'+esc(p.thumb)+'" alt="">':'';
+  const thumb=(p&&p.thumb)?'<img src="'+esc(p.thumb)+'" alt="" onerror="this.style.visibility=&apos;hidden&apos;">':'';
   document.getElementById('lbFrame').innerHTML=
     '<div class="lb-photo">'+thumb+
     '<div class="lb-photo-msg"><strong>Bildinlägg</strong>'+
@@ -1012,7 +1030,7 @@ function lbRenderEdit(p){
 // en request i taget, för de videor man faktiskt vill se.
 let _lbReady=false,_lbRetryTimer=null,_lbTries=0;
 function lbPlayStub(p,note){
-  const thumb=(p&&p.thumb)?'<img src="'+esc(p.thumb)+'" alt="">':'';
+  const thumb=(p&&p.thumb)?'<img src="'+esc(p.thumb)+'" alt="" onerror="this.style.visibility=&apos;hidden&apos;">':'';
   const txt=note||'Spela upp';
   document.getElementById('lbFrame').innerHTML=
     '<button type="button" class="lb-play" data-lb="play" aria-label="Spela upp video">'+
@@ -1407,6 +1425,8 @@ def main():
     if not ana:
         sys.exit("Inga analyserade rader med visningar hittades.")
     video_urls = load_video_urls()
+    global _THUMB_URLS
+    _THUMB_URLS = load_thumb_urls()
     avail = load_availability()
     n_gone = 0
     for r in ana:

@@ -36,56 +36,58 @@ if (!fs.existsSync(VIDEO_DIR)) {
   process.exit(1);
 }
 
-// Läs ev. befintligt manifest (för att hoppa över redan uppladdade).
-const done = new Map(); // id -> url
-if (fs.existsSync(MANIFEST)) {
-  const lines = fs.readFileSync(MANIFEST, 'utf8').split(/\r?\n/).slice(1);
-  for (const line of lines) {
-    const i = line.indexOf(',');
-    if (i < 0) continue;
-    const id = line.slice(0, i).trim();
-    const url = line.slice(i + 1).trim();
-    if (id && url) done.set(id, url);
-  }
-}
+const THUMB_DIR = path.join(DATA_DIR, 'thumbnails');
+const THUMB_MANIFEST = path.join(DATA_DIR, 'thumb_urls.csv');
+// Content-type per filändelse (video + bild).
+const CT = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime',
+             '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
-function writeManifest() {
+function loadManifest(p) {
+  const done = new Map(); // id -> url
+  if (fs.existsSync(p)) {
+    for (const line of fs.readFileSync(p, 'utf8').split(/\r?\n/).slice(1)) {
+      const i = line.indexOf(','); if (i < 0) continue;
+      const id = line.slice(0, i).trim(), url = line.slice(i + 1).trim();
+      if (id && url) done.set(id, url);
+    }
+  }
+  return done;
+}
+function writeManifest(p, done) {
   const rows = [...done.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  const out = ['video_id,url', ...rows.map(([id, url]) => `${id},${url}`)].join('\n') + '\n';
-  fs.writeFileSync(MANIFEST, out);
+  fs.writeFileSync(p, ['video_id,url', ...rows.map(([id, u]) => `${id},${u}`)].join('\n') + '\n');
 }
 
-const EXT = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
-const files = fs.readdirSync(VIDEO_DIR).filter(f => EXT[path.extname(f).toLowerCase()]);
-const todo = files.filter(f => !done.has(path.basename(f, path.extname(f))));
-
-console.log(`${files.length} videofiler lokalt, ${done.size} redan uppladdade, ${todo.length} att ladda upp.`);
-if (!todo.length) { writeManifest(); console.log('Inget nytt att göra.'); process.exit(0); }
-
-let n = 0, failed = 0;
-for (const f of todo) {
-  const id = path.basename(f, path.extname(f));
-  const ext = path.extname(f).toLowerCase();
-  const full = path.join(VIDEO_DIR, f);
-  try {
-    const body = fs.readFileSync(full);
-    const { url } = await put(`videos/${id}${ext}`, body, {
-      access: 'public',
-      addRandomSuffix: false,  // stabil, förutsägbar URL
-      allowOverwrite: true,    // får köras om utan att faila
-      contentType: EXT[ext],
-      token,
-    });
-    done.set(id, url);
-    n++;
-    if (n % 10 === 0) writeManifest();   // spara löpande så avbrott inte tappar framsteg
-    const mb = (body.length / 1048576).toFixed(1);
-    console.log(`[${n}/${todo.length}] ${id} (${mb} MB) → ${url}`);
-  } catch (e) {
-    failed++;
-    console.error(`  ! misslyckades för ${id}: ${e && e.message ? e.message : e}`);
+// Ladda upp alla filer i en mapp till <destPrefix>/<id>.<ext> och skriv manifestet.
+// Idempotent: redan uppladdade (i manifestet) hoppas över.
+async function uploadDir({ srcDir, destPrefix, manifestPath, label }) {
+  if (!fs.existsSync(srcDir)) { console.log(`(${label}: hittar inte ${srcDir}, hoppar över)`); return; }
+  const done = loadManifest(manifestPath);
+  const files = fs.readdirSync(srcDir).filter(f => CT[path.extname(f).toLowerCase()]);
+  const todo = files.filter(f => !done.has(path.basename(f, path.extname(f))));
+  console.log(`\n${label}: ${files.length} filer lokalt, ${done.size} redan uppladdade, ${todo.length} att ladda upp.`);
+  let n = 0, failed = 0;
+  for (const f of todo) {
+    const id = path.basename(f, path.extname(f));
+    const ext = path.extname(f).toLowerCase();
+    try {
+      const body = fs.readFileSync(path.join(srcDir, f));
+      const { url } = await put(`${destPrefix}/${id}${ext}`, body, {
+        access: 'public', addRandomSuffix: false, allowOverwrite: true,
+        contentType: CT[ext], token,
+      });
+      done.set(id, url); n++;
+      if (n % 25 === 0) writeManifest(manifestPath, done);   // spara löpande
+      console.log(`  [${n}/${todo.length}] ${id}`);
+    } catch (e) {
+      failed++;
+      console.error(`  ! misslyckades för ${id}: ${e && e.message ? e.message : e}`);
+    }
   }
+  writeManifest(manifestPath, done);
+  console.log(`${label}: klart – ${done.size} i ${path.basename(manifestPath)}${failed ? ` (${failed} misslyckades, kör igen för att ta dem)` : ''}.`);
 }
-writeManifest();
-console.log(`\nKlart. ${done.size} videor i video_urls.csv${failed ? ` (${failed} misslyckades – kör igen för att ta dem)` : ''}.`);
-console.log('Nästa steg: git add iq_tiktok_data/video_urls.csv && commit && push → URL:erna bakas in i bygget.');
+
+await uploadDir({ srcDir: VIDEO_DIR, destPrefix: 'videos', manifestPath: MANIFEST, label: 'Videor' });
+await uploadDir({ srcDir: THUMB_DIR, destPrefix: 'thumbnails', manifestPath: THUMB_MANIFEST, label: 'Thumbnails' });
+console.log('\nNästa steg: git add iq_tiktok_data/video_urls.csv iq_tiktok_data/thumb_urls.csv && commit && push → bakas in i bygget.');
