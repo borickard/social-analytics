@@ -654,6 +654,37 @@ function renderFootprint(){
   }
   host.innerHTML=h;
 }
+// === Jämför segment: varje värde i en dimension som kort (egen benchmarking) ===
+let segDim='budskapston';
+function pooledEr(rows){let w=0,v=0;rows.forEach(p=>{w+=p.likes+p.kommentarer*5+p.delningar*10+p.sparade*5;v+=(p.views||0);});return v?w/v*100:0;}
+function renderSegments(){
+  const host=document.getElementById('segments');if(!host)return;
+  const ps=segPosts(),overall=pooledEr(ps),totalN=ps.length;
+  const g={};ps.forEach(p=>{const k=(p[segDim]||'(tom)');(g[k]=g[k]||[]).push(p);});
+  const rows=Object.entries(g).map(([k,rs])=>{const n=rs.length,sum=f=>rs.reduce((a,p)=>a+(p[f]||0),0);
+    return {k,n,er:pooledEr(rs),share:totalN?Math.round(n/totalN*100):0,
+      av:{views:sum('views')/n,likes:sum('likes')/n,kommentarer:sum('kommentarer')/n,delningar:sum('delningar')/n,sparade:sum('sparade')/n},
+      boostPct:n?Math.round(rs.filter(p=>!p.organic).length/n*100):0};})
+    .sort((a,b)=>b.er-a.er);
+  const dimPills=FP_DIMS.map(([k,l])=>`<button class="pill mini${k===segDim?' active':''}" data-segdim="${k}">${l}</button>`).join('');
+  const dimLbl=((FP_DIMS.find(d=>d[0]===segDim)||[])[1]||segDim).toLowerCase();
+  const mt=(k,ic,v)=>`<div class="sg-m sg-m--${k}"><span class="sg-mi">${ic}</span><span class="sg-mv">${compactNum(Math.round(v))}</span></div>`;
+  const cards=rows.map(r=>{const d=overall?Math.round((r.er-overall)/overall*100):0;
+    const dd=d>0?`▲ +${d}%`:d<0?`▼ ${d}%`:'≈ 0%';
+    return `<div class="sg-card"><div class="sg-top"><span class="sg-name">${esc(r.k)}</span>`+
+        `<span class="sg-share">${r.n} inlägg · ${r.share}%</span></div>`+
+      `<div class="sg-er"><span class="sg-er-lbl">Snitt-ER · viktad</span>`+
+        `<span class="sg-er-v">${fmtPct(r.er/100)}</span>`+
+        `<span class="sg-er-d ${d>=0?'up':'down'}">${dd} mot helheten</span></div>`+
+      `<div class="sg-metrics">`+mt('views',ICON.eye,r.av.views)+mt('likes',ICON.like,r.av.likes)+
+        mt('comments',ICON.comment,r.av.kommentarer)+mt('shares',ICON.share,r.av.delningar)+
+        mt('saves',ICON.save,r.av.sparade)+`</div>`+
+      `<div class="sg-foot">snitt per inlägg · ${r.boostPct}% boostat</div></div>`;}).join('');
+  host.innerHTML=`<div class="mod-head"><h2>Jämför segment</h2></div>`+
+    `<div class="fp-ctrls"><span class="lbl">Dimension</span>${dimPills}</div>`+
+    `<p class="muted modsub" style="margin:2px 0 15px">Varje ${dimLbl}-värde som kort: viktad snitt-ER mot helheten + snittsiffror per inlägg. Följer segment/period/filter.</p>`+
+    `<div class="sg-grid">${cards||'<p class="muted">Inga inlägg i urvalet.</p>'}</div>`;
+}
 // === Graf: två lägen – Eng.rate (ER över tid) och Interaktioner (dubbelaxel) ===
 let chartMode='interactions';   // 'er' | 'interactions'
 let chartAgg='totalt';          // 'totalt' | 'snitt' | 'median'
@@ -869,7 +900,7 @@ function refreshMore(){
     btn.hidden=!clipped;if(clipped)btn.textContent='läs mer';
   });
 }
-function renderAll(){renderOverview();renderChart();renderFootprint();DIMS.forEach(renderDim);renderRank();renderSearch();
+function renderAll(){renderOverview();renderChart();renderFootprint();renderSegments();DIMS.forEach(renderDim);renderRank();renderSearch();
   requestAnimationFrame(refreshMore);}
 
 /* ---- Manuella rättelser (overrides) -------------------------------------
@@ -1374,6 +1405,8 @@ document.addEventListener('click',e=>{
   if(cp){setCols(+cp.dataset.cols);return;}
   const fpd=e.target.closest('[data-fpdim]');
   if(fpd){fpDim=fpd.dataset.fpdim;renderFootprint();return;}
+  const sgd=e.target.closest('[data-segdim]');
+  if(sgd){segDim=sgd.dataset.segdim;renderSegments();return;}
   const fpm=e.target.closest('[data-fpmetric]');
   if(fpm){fpMetric=fpm.dataset.fpmetric;renderFootprint();return;}
   const cm=e.target.closest('[data-chartmode]');
@@ -1716,6 +1749,28 @@ def main():
         margin:16px 0 0;font-size:13.5px;color:var(--ink);line-height:1.55}
       @media(max-width:760px){.fp-row{grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
         .fp-name{grid-column:1/-1}.fp-barwrap{height:14px}.fp-per{text-align:right}}
+      /* Jämför segment: kort per segmentvärde (egen benchmarking) */
+      .sg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:14px}
+      .sg-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 16px;
+        display:flex;flex-direction:column;gap:12px}
+      .sg-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+      .sg-name{font-family:var(--disp);font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--iq-navy);text-transform:capitalize}
+      .sg-share{font-size:11.5px;font-weight:650;color:var(--muted);white-space:nowrap}
+      .sg-er{background:var(--iq-navy);color:#fff;border-radius:16px;padding:13px 15px;display:flex;flex-direction:column;gap:3px}
+      .sg-er-lbl{font-size:11px;font-weight:700;opacity:.8}
+      .sg-er-v{font-family:var(--disp);font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:.95;font-variant-numeric:tabular-nums}
+      .sg-er-d{font-size:12px;font-weight:800;margin-top:3px}
+      .sg-er-d.up{color:#7fe3a0}.sg-er-d.down{color:#ff9db0}
+      .sg-metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+      .sg-m{display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:10px;padding:8px 3px}
+      .sg-mi{width:14px;height:14px;display:inline-flex}.sg-mi svg{width:14px;height:14px}
+      .sg-mv{font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--ink)}
+      .sg-m--views{background:#7cc4ff26}.sg-m--views .sg-mi{color:#2b7fc0}
+      .sg-m--likes{background:#d8e3e9}.sg-m--likes .sg-mi{color:#7b94a1}
+      .sg-m--comments{background:#5bd16b22}.sg-m--comments .sg-mi{color:#2f9a44}
+      .sg-m--shares{background:#fe2c551a}.sg-m--shares .sg-mi{color:var(--c-shares)}
+      .sg-m--saves{background:#ffc93c2b}.sg-m--saves .sg-mi{color:#c79412}
+      .sg-foot{font-size:11.5px;color:var(--muted);font-weight:600}
       /* hero / header-band i IQ-marinblått */
       .hero{position:relative;overflow:hidden;background:var(--iq-navy);color:#fff;
         border-radius:24px;padding:26px 30px 22px;margin-bottom:26px}
@@ -2209,6 +2264,7 @@ def main():
                       '<div class="kpis" id="kpis"></div>'
                       f'{charts}'
                       '<section class="module" id="footprint"></section>'
+                      '<section class="module" id="segments"></section>'
                       '<div class="dims-wrap"><h2>Fördjupning per dimension</h2>'
                       '<p class="muted modsub">Klicka på en rad för att se inläggen. Sortera med kolumnrubrikerna.</p>'
                       '<div id="dims"></div></div>'
