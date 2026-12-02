@@ -950,8 +950,11 @@ function toast(msg){const t=document.getElementById('toast');if(!t)return;
   clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1900);}
 function updateOvBar(){const b=document.getElementById('ovbar');if(!b)return;const n=Object.keys(OV).length;
   if(AUTOSAVE){
-    // I molnet sparas allt automatiskt till databasen – ingen permanent bar.
-    b.hidden=true;b.innerHTML='';
+    // I molnet sparas allt automatiskt till databasen. Visa ändå en export-knapp
+    // så man kan säkerhetskopiera overrides.csv till repot (den inbakade baslinjen).
+    b.hidden=false;
+    b.innerHTML=`<span><b>${n}</b> inlägg med manuella ändringar · sparas automatiskt</span>`+
+      `<button class="pill" data-act="dl">⬇ Ladda ner overrides.csv (backup)</button>`;
   }else{
     b.hidden=false;
     b.innerHTML=`<span><b>${n}</b> inlägg med manuella ändringar</span>`+
